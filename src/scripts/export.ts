@@ -1,3 +1,5 @@
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { google } from "googleapis";
 import { DATABASE, database } from "../server/database.ts";
 
@@ -8,6 +10,11 @@ const SPREADSHEET_IDS: Record<string, string> = {
 };
 
 const SCOPES = ["https://www.googleapis.com/auth/spreadsheets"];
+
+// Next to the database so the files end up in the same mounted volume.
+const CSV_DIR = join(dirname(DATABASE), "exports");
+// Byte order mark so spreadsheet apps detect UTF-8 and show å, ä and ö correctly.
+const UTF8_BOM = "\uFEFF";
 
 const HEADER = [
   "Namn",
@@ -65,6 +72,15 @@ function toSheetRow(row: RegistrationRow): (string | number)[] {
   ];
 }
 
+function escapeCsvField(value: string | number): string {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function toCsv(values: (string | number)[][]): string {
+  return values.map((row) => row.map(escapeCsvField).join(",")).join("\r\n") + "\r\n";
+}
+
 function createSheetsClient() {
   const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   const key = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.replace(/\\n/g, "\n");
@@ -86,6 +102,12 @@ async function exportEvent(
   const rows = registrationsQuery.all(eventSlug) as unknown as RegistrationRow[];
   const values = [HEADER, ...rows.map(toSheetRow)];
 
+  // Written via a temporary file and rename so readers never see a partially written CSV.
+  await mkdir(CSV_DIR, { recursive: true });
+  const csvPath = join(CSV_DIR, `${eventSlug}.csv`);
+  await writeFile(`${csvPath}.tmp`, UTF8_BOM + toCsv(values), "utf8");
+  await rename(`${csvPath}.tmp`, csvPath);
+
   await sheets.spreadsheets.values.clear({ spreadsheetId, range: "A:Z" });
   await sheets.spreadsheets.values.update({
     spreadsheetId,
@@ -95,7 +117,7 @@ async function exportEvent(
     requestBody: { values },
   });
 
-  console.info(`Exported ${rows.length} registrations for ${eventSlug}`);
+  console.info(`Exported ${rows.length} registrations for ${eventSlug} to ${csvPath}`);
 }
 
 async function main() {
