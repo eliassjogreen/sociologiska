@@ -23,7 +23,7 @@ export const events: EventConfig[] = [
     swishNumber: "0738303933",
     offerSongbook: true,
     registrationStart: new Date("2026-11-25T12:00:00+01:00"),
-    registrationEnd: new Date("2026-12-16T23:59:00+01:00"),
+    registrationEnd: new Date("2026-12-14T23:59:00+01:00"),
     image: julful2026Image,
     imageAlt: "En julig omslagsbild med Kalle Anka karaktärer",
     description: `🎄 VARMT VÄLKOMNA PÅ SOCIOLOGERNAS JULFULSITTNING 2026 🎄
